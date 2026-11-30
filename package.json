@@ -18,8 +18,8 @@
     "optimize-model": "node scripts/optimize-model.js"
   },
   "dependencies": {
-    "@babylonjs/core": "^9.37.1",
-    "@babylonjs/loaders": "^9.37.1"
+    "@babylonjs/core": "^9.38.0",
+    "@babylonjs/loaders": "^9.38.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
