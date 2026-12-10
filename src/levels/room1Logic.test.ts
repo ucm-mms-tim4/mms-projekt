@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import content from "../content/room1.json";
 import {
   Room1Logic,
   SOLUTION,
@@ -81,7 +82,7 @@ describe("room 1 logic", () => {
     expect(logic.task).toBe(0);
 
     click(logic, "silkCloth", "plasticRod");
-    expect(logic.itemName("plasticRod")).toContain("(−)");
+    expect(logic.itemName("plasticRod")).toContain("(-)");
     expect(logic.task).toBe(1);
   });
 
@@ -94,13 +95,15 @@ describe("room 1 logic", () => {
   it("pulls a ball toward a rod with the opposite charge", () => {
     const logic = logicAtTask(1);
     const outcome = click(logic, "ballA", "plasticRod");
-    expect(eventKinds(outcome)).toEqual(["ballPulled"]);
+    expect(eventKinds(outcome)).toEqual(["useItem", "ballPulled"]);
     expect(outcome.messages[0]?.mistake).toBe(true);
 
     expect(eventKinds(click(logic, "ballA", "glassRod"))).toEqual([
+      "useItem",
       "ballToWell",
     ]);
     expect(eventKinds(click(logic, "ballB", "plasticRod"))).toEqual([
+      "useItem",
       "ballToWell",
       "latchOpen",
     ]);
@@ -198,7 +201,11 @@ describe("room 1 logic", () => {
     click(logic, "copperWire");
     click(logic, "rubberSleeve");
     expect(logic.selectedItem).toBe("rubberSleeve");
-    logic.cycleSelection();
+    logic.scrollSelection(1);
+    expect(logic.selectedItem).toBe("copperWire");
+    logic.scrollSelection(-1);
+    expect(logic.selectedItem).toBe("rubberSleeve");
+    logic.scrollSelection(-3);
     expect(logic.selectedItem).toBe("copperWire");
 
     click(logic, "cableRepair", "copperWire");
@@ -206,5 +213,93 @@ describe("room 1 logic", () => {
     click(logic, "cableRepair", "rubberSleeve");
     expect(logic.inventory).toEqual([]);
     expect(logic.selectedItem).toBeNull();
+  });
+
+  it("leads the player step by step and marks the objects for each step", () => {
+    const logic = new Room1Logic();
+    const step = () => [logic.step.id, logic.step.targets, logic.step.done];
+    expect(step()).toEqual(["takeRods", ["glassRod", "plasticRod"], 0]);
+    click(logic, "glassRod");
+    expect(step()).toEqual(["takeRods", ["plasticRod"], 0]);
+    click(logic, "plasticRod");
+    expect(step()).toEqual(["rubRods", ["silkCloth", "woolLiner"], 0]);
+    click(logic, "silkCloth", "glassRod");
+    expect(logic.objective.goal).toContain("(1/2)");
+
+    solveTask(logic);
+    expect(step()).toEqual(["pushBalls", ["ballA", "ballB"], 0]);
+    click(logic, "ballA", "glassRod");
+    expect(step()).toEqual(["pushBalls", ["ballB"], 1]);
+
+    solveTask(logic);
+    expect(logic.step.id).toBe("checkElectroscope");
+    click(logic, "electroscope");
+    expect(logic.step.id).toBe("checkElectrometer");
+    click(logic, "electrometer");
+    expect(logic.step.id).toBe("takeCable");
+    click(logic, "groundingCable");
+    expect(logic.step.id).toBe("groundFrame");
+
+    solveTask(logic);
+    expect(logic.step.id).toBe("collectMaterials");
+    click(logic, "copperWire");
+    expect(logic.step.id).toBe("fitCore");
+    // Holding the copper wire, only the cable is left to glow.
+    expect(logic.step.targets).toEqual(["cableRepair"]);
+    click(logic, "cableRepair", "copperWire");
+    expect(logic.step.id).toBe("insulate");
+
+    solveTask(logic);
+    expect(logic.step.id).toBe("findCode");
+    click(logic, "patentArchive");
+    expect(logic.step.id).toBe("enterCode");
+    enterCode(logic);
+    expect(logic.step.id).toBe("chooseBulb");
+    click(logic, "bulbA");
+    expect(logic.step.id).toBe("insertBulb");
+    click(logic, "reflector", "bulbA");
+    expect(step()).toEqual(["chooseBulb", ["bulbB", "bulbC"], 0]);
+
+    solveTask(logic);
+    expect(logic.step.id).toBe("exit");
+    expect(logic.objective.task).toBe(content.exitTitle);
+  });
+
+  it("gives hints only to a player stuck on one step", () => {
+    const logic = new Room1Logic();
+    const [first, second] = content.steps.takeRods.hints;
+    expect(logic.idle(39)).toEqual([]);
+    expect(logic.idle(1)[0]?.text).toBe(first);
+    expect(logic.idle(49)).toEqual([]);
+    expect(logic.idle(1)[0]?.text).toBe(second);
+    expect(logic.idle(1000)).toEqual([]);
+
+    // Progress starts the wait again.
+    click(logic, "glassRod");
+    expect(logic.idle(39)).toEqual([]);
+    expect(logic.idle(1)[0]?.text).toBe(first);
+  });
+
+  it("explains the mouse wheel when the second item is picked up", () => {
+    const logic = new Room1Logic();
+    expect(click(logic, "glassRod").messages).toEqual([]);
+    expect(click(logic, "plasticRod").messages[0]?.text).toBe(
+      content.tips.wheel,
+    );
+  });
+
+  it("keeps Lab-Bot short: at most three sentences per text (GDD)", () => {
+    const { archive, ...results } = content.messages;
+    const texts = [
+      content.intro,
+      ...content.tasks.flatMap((task) => [task.start, task.text]),
+      ...Object.values(content.steps).flatMap((step) => step.hints),
+      ...Object.values(results),
+    ];
+    expect(archive).toContain("1879");
+    for (const text of texts) {
+      const sentences = text.split(/[.!?](?:\s|$)/).filter(Boolean);
+      expect(sentences.length, text).toBeLessThanOrEqual(3);
+    }
   });
 });

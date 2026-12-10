@@ -79,8 +79,9 @@ export class Game {
       if (event.code === "Escape") {
         this.pause();
       }
-      // Tab picks the next inventory item, it must not move the browser focus.
-      if (event.code === "Tab") {
+      // Space jumps, it must not press a hidden button that still has focus.
+      // Tab would move the focus to the browser toolbar and pause the game.
+      if (event.code === "Space" || event.code === "Tab") {
         event.preventDefault();
       }
     });
@@ -114,11 +115,17 @@ export class Game {
       return;
     }
     const dt = Math.min(this.engine.getDeltaTime() / 1000, MAX_FRAME_TIME);
-    this.room.player.update(this.input.moveAxes(), this.input.takeLook(), dt);
+    this.room.player.update(
+      this.input.moveAxes(),
+      this.input.takeLook(),
+      dt,
+      this.input.takeTap("Space"),
+    );
     if (this.input.takeTap("KeyH")) {
       this.hud.togglePanel();
     }
-    this.room.update(dt, this.input.takeClick(), this.input.takeTap("Tab"));
+    this.hud.update(dt);
+    this.room.update(dt, this.input.takeClick(), this.input.takeScroll());
     // Flying over the hatch in noclip (dev tools) should not end the room.
     if (!this.room.player.noclip && this.room.reachedExit()) {
       this.finish();
@@ -155,7 +162,7 @@ export class Game {
   }
 
   private resume() {
-    // Keys pressed in the pause menu (Tab to reach a button) must not act in the game.
+    // Keys pressed in the pause menu must not act in the game.
     this.input.clear();
     this.input.lockPointer();
     this.setState("playing");

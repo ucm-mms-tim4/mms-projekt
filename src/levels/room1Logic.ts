@@ -1,4 +1,5 @@
 import content from "../content/room1.json";
+import type { Motion } from "../heldItems";
 
 export type Item =
   | "glassRod"
@@ -33,6 +34,9 @@ export type Target =
 // What the 3D room has to show after an action.
 export type RoomEvent =
   | { kind: "pickUp"; item: Item }
+  // Animates the selected item in the hand. Items that are used up get no
+  // useItem: HeldItems.sync puts them away.
+  | { kind: "useItem"; motion: Motion }
   | { kind: "ballToWell"; ball: Ball }
   | { kind: "ballPulled"; ball: Ball }
   | { kind: "latchOpen" }
@@ -66,8 +70,20 @@ export interface Action {
   run?: () => Outcome;
 }
 
+export type StepId = keyof typeof content.steps;
+
+// What the player should do next: the goal line, the objects that glow and
+// the hints. done counts progress inside a step, like charged rods.
+export interface Step {
+  id: StepId;
+  targets: Target[];
+  done: number;
+}
+
 export const TASK_COUNT = content.tasks.length;
 const CODE = [1, 8, 7, 9];
+// Seconds without progress before each Lab-Bot hint.
+const HINT_DELAYS = [40, 90];
 
 // Objects of later tasks do nothing until their task is active.
 const TASK_OF: Record<Exclude<Target, "hatch">, number> = {
@@ -98,8 +114,9 @@ const TASK_OF: Record<Exclude<Target, "hatch">, number> = {
   reflector: 4,
 };
 
-const WHEELS: Wheel[] = ["wheel1", "wheel2", "wheel3", "wheel4"];
+export const WHEELS: Wheel[] = ["wheel1", "wheel2", "wheel3", "wheel4"];
 const RODS: Item[] = ["glassRod", "plasticRod"];
+const BALLS: Ball[] = ["ballA", "ballB"];
 const MATERIALS: Item[] = [
   "copperWire",
   "woodStick",
@@ -121,19 +138,24 @@ function labBot(text: string, mistake = false): Message {
   return { title: content.labBot, text, mistake };
 }
 
-export function taskMessage(task: number): Message {
+function taskInfo(task: number) {
   const info = content.tasks[task];
   if (!info) {
     throw new Error(`Room 1 has no task ${task}`);
   }
-  return {
-    title: content.taskTitle
-      .replace("{n}", String(task + 1))
-      .replace("{count}", String(TASK_COUNT))
-      .replace("{title}", info.title),
-    text: info.text,
-    formula: info.formula || undefined,
-  };
+  return info;
+}
+
+function taskTitle(task: number): string {
+  return content.taskTitle
+    .replace("{n}", String(task + 1))
+    .replace("{count}", String(TASK_COUNT))
+    .replace("{title}", taskInfo(task).title);
+}
+
+// Lab-Bot's short line when a task begins.
+function taskStart(task: number): Message {
+  return { title: taskTitle(task), text: taskInfo(task).start };
 }
 
 export function targetName(target: Target): string {
@@ -153,7 +175,13 @@ export class Room1Logic {
   private electrometerChecked = false;
   private grounded = false;
   private coreFitted = false;
+  private archiveRead = false;
   private code = [0, 0, 0, 0];
+  private wheelTipShown = false;
+  // Time spent on the current step, for the hints.
+  private stepKey = "";
+  private stepTime = 0;
+  private hintsGiven = 0;
 
   get selectedItem(): Item | null {
     return this.inventory[this.selected] ?? null;
@@ -163,13 +191,108 @@ export class Room1Logic {
     return this.task >= TASK_COUNT;
   }
 
-  get objective(): string {
-    const info = content.tasks[this.task];
-    const goal = info ? info.objective : content.exitObjective;
-    return content.objective
-      .replace("{goal}", goal)
-      .replace("{n}", String(this.task))
-      .replace("{count}", String(TASK_COUNT));
+  get objective(): { task: string; goal: string } {
+    const step = this.step;
+    return {
+      task: this.hatchOpen ? content.exitTitle : taskTitle(this.task),
+      goal: content.steps[step.id].goal.replace("{n}", String(step.done)),
+    };
+  }
+
+  // The task card Lab-Bot shows on H: the physics and formulas behind it.
+  get reference(): Message {
+    if (this.hatchOpen) {
+      return { title: content.exitTitle, text: content.steps.exit.goal };
+    }
+    const info = taskInfo(this.task);
+    return {
+      title: content.referenceTitle.replace("{title}", info.title),
+      text: info.text,
+      formula: info.formula || undefined,
+    };
+  }
+
+  get step(): Step {
+    const untaken = (items: Item[]) =>
+      items.filter((item) => !this.taken.has(item));
+    const holds = (items: Item[]) =>
+      items.some((item) => this.inventory.includes(item));
+    const step = (id: StepId, targets: Target[], done = 0) => ({
+      id,
+      targets,
+      done,
+    });
+    switch (this.task) {
+      case 0:
+        return untaken(RODS).length > 0
+          ? step("takeRods", untaken(RODS))
+          : step("rubRods", ["silkCloth", "woolLiner"], this.charged.size);
+      case 1:
+        return step(
+          "pushBalls",
+          BALLS.filter((ball) => !this.ballsInWell.has(ball)),
+          this.ballsInWell.size,
+        );
+      case 2:
+        if (!this.electroscopeChecked) {
+          return step("checkElectroscope", ["electroscope"]);
+        }
+        if (!this.electrometerChecked) {
+          return step("checkElectrometer", ["electrometer"]);
+        }
+        return this.taken.has("groundingCable")
+          ? step("groundFrame", ["hatch"])
+          : step("takeCable", ["groundingCable"]);
+      case 3: {
+        // Holding the right material, only the cable glows. Otherwise the
+        // materials still on the floor glow too.
+        const right: Item[] = this.coreFitted
+          ? ["rubberSleeve", "plasticTape"]
+          : ["copperWire"];
+        const targets: Target[] = holds(right)
+          ? ["cableRepair"]
+          : ["cableRepair", ...untaken(MATERIALS)];
+        if (this.coreFitted) {
+          return step("insulate", targets);
+        }
+        return holds(MATERIALS)
+          ? step("fitCore", targets)
+          : step("collectMaterials", untaken(MATERIALS));
+      }
+      case 4:
+        if (!this.codeIsRight()) {
+          // Each right digit counts as progress for the hint timer.
+          const right = this.code.filter((digit, i) => digit === CODE[i]);
+          return this.archiveRead
+            ? step("enterCode", WHEELS, right.length)
+            : step("findCode", ["patentArchive"]);
+        }
+        return holds(BULBS)
+          ? step("insertBulb", ["reflector"])
+          : step("chooseBulb", untaken(BULBS));
+      default:
+        return step("exit", ["hatch"]);
+    }
+  }
+
+  // Called every frame. A hint when the player is stuck on one step for a while.
+  idle(dt: number): Message[] {
+    const { id, done, targets } = this.step;
+    // Any progress changes the key: a new step, a count or an object taken.
+    const key = `${id} ${done} ${targets.join()}`;
+    if (key !== this.stepKey) {
+      this.stepKey = key;
+      this.stepTime = 0;
+      this.hintsGiven = 0;
+    }
+    this.stepTime += dt;
+    const hint = content.steps[id].hints[this.hintsGiven];
+    const delay = HINT_DELAYS[this.hintsGiven];
+    if (hint === undefined || delay === undefined || this.stepTime < delay) {
+      return [];
+    }
+    this.hintsGiven++;
+    return [labBot(hint)];
   }
 
   // Charged rods show their sign, so the player sees which one is which.
@@ -178,17 +301,20 @@ export class Room1Logic {
     if (!this.charged.has(item)) {
       return name;
     }
-    return `${name} (${item === "glassRod" ? "+" : "−"})`;
+    return `${name} (${item === "glassRod" ? "+" : "-"})`;
   }
 
-  cycleSelection() {
-    if (this.inventory.length > 0) {
-      this.selected = (this.selected + 1) % this.inventory.length;
+  // One step per mouse wheel notch: positive to the right, negative to the
+  // left. Past either end it wraps around.
+  scrollSelection(steps: number) {
+    const count = this.inventory.length;
+    if (count > 0) {
+      this.selected = (((this.selected + steps) % count) + count) % count;
     }
   }
 
   start(): Message[] {
-    return [labBot(content.intro), taskMessage(0)];
+    return [labBot(content.intro), taskStart(0)];
   }
 
   action(target: Target): Action | null {
@@ -224,9 +350,10 @@ export class Room1Logic {
       case "wheel4":
         return this.wheelAction(target);
       case "patentArchive":
-        return act(prompts.readArchive, () =>
-          this.result([], messages.archive),
-        );
+        return act(prompts.readArchive, () => {
+          this.archiveRead = true;
+          return this.result([], messages.archive);
+        });
       case "reflector":
         return this.reflectorAction(item);
       default:
@@ -254,10 +381,11 @@ export class Room1Logic {
       this.charged.add(item);
       const text =
         item === "glassRod" ? messages.glassCharged : messages.plasticCharged;
+      const events: RoomEvent[] = [{ kind: "useItem", motion: "rub" }];
       if (RODS.every((rod) => this.charged.has(rod))) {
-        return this.nextTask([], text);
+        return this.nextTask(events, text);
       }
-      return this.result([], text);
+      return this.result(events, text);
     });
   }
 
@@ -268,12 +396,15 @@ export class Room1Logic {
     if (!item || !RODS.includes(item)) {
       return { label: prompts.needRod };
     }
-    // Ball A is +, ball B is −. The glass rod is +, the plastic rod is −.
+    // Ball A is +, ball B is -. The glass rod is +, the plastic rod is -.
     const repels = (ball === "ballA") === (item === "glassRod");
     if (!repels) {
       return act(prompts.approach, () =>
         this.result(
-          [{ kind: "ballPulled", ball }],
+          [
+            { kind: "useItem", motion: "push" },
+            { kind: "ballPulled", ball },
+          ],
           messages.ballAttracted,
           true,
         ),
@@ -281,7 +412,10 @@ export class Room1Logic {
     }
     return act(prompts.approach, () => {
       this.ballsInWell.add(ball);
-      const events: RoomEvent[] = [{ kind: "ballToWell", ball }];
+      const events: RoomEvent[] = [
+        { kind: "useItem", motion: "push" },
+        { kind: "ballToWell", ball },
+      ];
       if (this.ballsInWell.size === 2) {
         // The rods are not needed anymore, so they stop cluttering the inventory.
         RODS.forEach((rod) => {
@@ -337,7 +471,9 @@ export class Room1Logic {
       }
       const text =
         item === "carbonRod" ? messages.coreCarbon : messages.coreInsulator;
-      return act(prompts.fitCore, () => this.result([], text, true));
+      return act(prompts.fitCore, () =>
+        this.result([{ kind: "useItem", motion: "push" }], text, true),
+      );
     }
     if (item === "rubberSleeve" || item === "plasticTape") {
       return act(prompts.insulate, () => {
@@ -352,7 +488,9 @@ export class Room1Logic {
       item === "carbonRod"
         ? messages.insulateConductor
         : messages.insulateRigid;
-    return act(prompts.insulate, () => this.result([], text, true));
+    return act(prompts.insulate, () =>
+      this.result([{ kind: "useItem", motion: "push" }], text, true),
+    );
   }
 
   private wheelAction(wheel: Wheel): Action | null {
@@ -396,7 +534,13 @@ export class Room1Logic {
     this.taken.add(item);
     this.inventory.push(item);
     this.selected = this.inventory.length - 1;
-    return this.result([{ kind: "pickUp", item }]);
+    const events: RoomEvent[] = [{ kind: "pickUp", item }];
+    // With two items the player first needs to switch between them.
+    if (this.inventory.length === 2 && !this.wheelTipShown) {
+      this.wheelTipShown = true;
+      return this.result(events, content.tips.wheel);
+    }
+    return this.result(events);
   }
 
   private remove(item: Item) {
@@ -419,7 +563,7 @@ export class Room1Logic {
     this.task++;
     const outcome = this.result(events, text);
     if (this.task < TASK_COUNT) {
-      outcome.messages.push(taskMessage(this.task));
+      outcome.messages.push(taskStart(this.task));
     }
     return outcome;
   }

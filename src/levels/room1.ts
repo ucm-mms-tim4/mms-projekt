@@ -8,10 +8,13 @@ import {
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Node } from "@babylonjs/core/node";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Culling/ray";
+import { Glow } from "../glow";
+import { HeldItems } from "../heldItems";
 import type { RoomHud } from "../hud";
 import { Player } from "../player";
 import { Tweens } from "../tweens";
@@ -19,17 +22,21 @@ import {
   Room1Logic,
   solveTask,
   targetName,
+  WHEELS,
   type Ball,
   type Outcome,
   type RoomEvent,
   type Target,
 } from "./room1Logic";
+import { ICONS } from "./room1Icons";
 import roomUrl from "../assets/models/room1-cryochamber-optimized.glb?url";
 import labBotUrl from "../assets/models/lab-bot-idle-optimized.glb?url";
 
 // The glTF loader mirrors the X axis, so in Babylon the capsule is at +X
 // and the hatch at -X (the opposite of the Blender file).
-const START = new Vector3(1.9, 0, 0);
+// The player wakes up standing in the open cryo pod. Its floor is 0.43 m
+// high, the player drops onto it on the first frame.
+const START = new Vector3(4.05, 0.45, 0);
 const START_YAW = -Math.PI / 2; // facing the hatch
 const EXIT_RADIUS = 1; // m, measured on the floor from the hatch center
 const REACH = 2.5; // m, how far the player can click things
@@ -60,10 +67,12 @@ export const TARGETS: Record<string, Target> = {
   Iskry: "cableRepair",
   Napajaci_Kabel_A: "cableRepair",
   Napajaci_Kabel_B: "cableRepair",
-  INT_Skrinka_Kod_1: "wheel1",
-  INT_Skrinka_Kod_2: "wheel2",
-  INT_Skrinka_Kod_3: "wheel3",
-  INT_Skrinka_Kod_4: "wheel4",
+  // Seen from the room, Kod_1 is the rightmost wheel. The code reads left
+  // to right, so wheel1 is Kod_4.
+  INT_Skrinka_Kod_4: "wheel1",
+  INT_Skrinka_Kod_3: "wheel2",
+  INT_Skrinka_Kod_2: "wheel3",
+  INT_Skrinka_Kod_1: "wheel4",
   Archiv_Patentov: "patentArchive",
   INT_Ziarovka_A: "bulbA",
   INT_Ziarovka_B: "bulbB",
@@ -71,11 +80,28 @@ export const TARGETS: Record<string, Target> = {
   INT_Reflektor_PredneSklo: "reflector",
   Nudzovy_Reflektor: "reflector",
 };
+// All model meshes of a target, for the glow.
+function meshesOf(scene: Scene, targets: Target[]): Mesh[] {
+  return Object.entries(TARGETS)
+    .filter(([, target]) => targets.includes(target))
+    .flatMap(([name]) => {
+      const node = scene.getNodeByName(name);
+      if (!node) {
+        return [];
+      }
+      return [node, ...node.getChildMeshes(false)].filter(
+        (mesh) => mesh instanceof Mesh,
+      );
+    });
+}
+
 const NODE_OF = Object.fromEntries(
   Object.entries(TARGETS).map(([node, target]) => [target, node]),
 ) as Partial<Record<Target, string>>;
 // The latch case is one transparent mesh around both balls.
 const LATCH = "INT_ElektrostatickyZamok";
+// Frost lumps on the pod floor: many tiny meshes the player would snag on.
+const NO_COLLISION_MATERIALS = new Set(["Namraza", "Namraza_Podlaha"]);
 
 export interface Room1 {
   scene: Scene;
@@ -84,7 +110,8 @@ export interface Room1 {
   exit: Vector3;
   reachedExit(): boolean;
   // Called every frame while playing.
-  update(dt: number, click: boolean, cycleItem: boolean): void;
+  // scroll: mouse wheel steps since the last frame.
+  update(dt: number, click: boolean, scroll: number): void;
   // Dev tools and tests: solve the active task as if the player did it.
   solveTask(): void;
 }
@@ -105,17 +132,21 @@ export async function loadRoom1(
   await AppendSceneAsync(sources.room, scene, { pluginExtension: ".glb" });
   const labBot = await loadLabBot(scene, sources.labBot);
 
+  const glow = new Glow(scene);
   // Each pixel pays for 4 lights, and many surfaces overlap on screen.
   // Drawing depth first means each visible pixel is lit only once.
   for (const mesh of scene.meshes) {
-    mesh.checkCollisions = true;
     const material = mesh.material;
+    mesh.checkCollisions = !NO_COLLISION_MATERIALS.has(material?.name ?? "");
     if (material && !material.needAlphaBlendingForMesh(mesh)) {
       material.needDepthPrePass = true;
     }
-    // Glass in front of things (the decontamination box) must not catch clicks.
-    if (material?.needAlphaBlendingForMesh(mesh) && !targetNodeOf(mesh)) {
-      mesh.isPickable = false;
+    if (material?.needAlphaBlendingForMesh(mesh)) {
+      glow.addGlass(mesh);
+      // Glass in front of things (the decontamination box) must not catch clicks.
+      if (!targetNodeOf(mesh)) {
+        mesh.isPickable = false;
+      }
     }
   }
   const lights = addLights(scene);
@@ -126,16 +157,29 @@ export async function loadRoom1(
   const exit = centerOf(scene, "INT_Poklop_KovovyRam");
   const logic = new Room1Logic();
   const tweens = new Tweens();
-  const effects = new Effects(scene, tweens, hud, lights.sparks);
+  const held = new HeldItems(scene, player.hand, tweens);
+  const effects = new Effects(scene, tweens, hud, held, lights.sparks);
 
   const show = (outcome: Outcome) => {
     for (const event of outcome.events) {
       effects.play(event);
     }
+    held.sync(logic.inventory, logic.selectedItem);
     hud.showMessages(outcome.messages);
-    hud.setObjective(logic.objective);
+    const objective = logic.objective;
+    hud.setObjective(objective.task, objective.goal);
+    hud.setReference(logic.reference);
+    glow.set(
+      new Map(
+        logic.step.targets.map((target) => [target, meshesOf(scene, [target])]),
+      ),
+    );
     hud.setInventory(
-      logic.inventory.map((item) => logic.itemName(item)),
+      logic.inventory.map((item) => ({
+        id: item,
+        name: logic.itemName(item),
+        icon: ICONS[item],
+      })),
       logic.selected,
     );
   };
@@ -153,14 +197,20 @@ export async function loadRoom1(
       effects.hatchOpened &&
       Math.hypot(player.position.x - exit.x, player.position.z - exit.z) <
         EXIT_RADIUS,
-    update(dt, click, cycleItem) {
+    update(dt, click, scroll) {
       tweens.update(dt);
+      const target = aimedTarget(scene);
+      glow.update(dt, target);
+      // Time spent reading Lab-Bot does not count as being stuck, and a hint
+      // must not replace a message the player is reading.
+      if (!hud.panelShown()) {
+        hud.showMessages(logic.idle(dt));
+      }
       faceTowards(labBot, player.position);
-      if (cycleItem) {
-        logic.cycleSelection();
+      if (scroll !== 0) {
+        logic.scrollSelection(scroll);
         show({ events: [], messages: [] });
       }
-      const target = aimedTarget(scene);
       const action = target ? logic.action(target) : null;
       hud.setPrompt(
         target && action ? targetName(target) : null,
@@ -248,6 +298,14 @@ function nearestBall(scene: Scene, point: Vector3): Ball {
 }
 
 // Turns room events into movement, light and flashes.
+// The digits are modeled around each code wheel's X axis: 0 sits 19.5
+// degrees above the front, each next digit 36 degrees further up and over.
+// This turn brings the given digit to the front, where the player reads it.
+export function wheelRotation(digit: number): Quaternion {
+  const degrees = -(19.5 + 36 * digit);
+  return Quaternion.RotationAxis(Vector3.Right(), (degrees * Math.PI) / 180);
+}
+
 class Effects {
   // Set when the hatch door has swung open, not when the task is solved.
   hatchOpened = false;
@@ -260,6 +318,7 @@ class Effects {
     private readonly scene: Scene,
     private readonly tweens: Tweens,
     private readonly hud: RoomHud,
+    private readonly held: HeldItems,
     private readonly sparksLight: PointLight,
   ) {
     for (const name of ["Elektroskop_Listok_1", "Elektroskop_Listok_2"]) {
@@ -269,12 +328,20 @@ class Effects {
     for (const ball of ["ballA", "ballB"] as const) {
       this.ballRest.set(ball, this.node(this.ballNode(ball)).position.clone());
     }
+    // As modeled, the front of each wheel shows the gap between 9 and 0.
+    for (const wheel of WHEELS) {
+      this.rotationOf(NODE_OF[wheel]).copyFrom(wheelRotation(0));
+    }
   }
 
   play(event: RoomEvent) {
     switch (event.kind) {
       case "pickUp":
+        this.held.take(event.item, this.node(NODE_OF[event.item]));
         this.hide(NODE_OF[event.item]);
+        break;
+      case "useItem":
+        this.held.use(event.motion);
         break;
       case "ballToWell":
         this.ballsInWell.add(event.ball);
@@ -413,7 +480,7 @@ class Effects {
   private turnWheel(name: string | undefined, digit: number) {
     const rotation = this.rotationOf(name);
     const from = rotation.clone();
-    const to = Quaternion.RotationAxis(Vector3.Right(), (digit * Math.PI) / 5);
+    const to = wheelRotation(digit);
     this.tweens.add(0.25, (t) => {
       Quaternion.SlerpToRef(from, to, t, rotation);
     });
