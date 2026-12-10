@@ -15,6 +15,8 @@ const STEP = 1 / 60;
 const noLook = { x: 0, y: 0 };
 const still = { forward: 0, right: 0, up: 0, fast: false };
 const ahead = { ...still, forward: 1 };
+// Thousands of collision steps take ~3 s here and about twice that on CI.
+const LONG_SIMULATION = 30_000;
 
 let engine: NullEngine;
 
@@ -211,20 +213,24 @@ describe("room 1", () => {
     expect(shownCode(room)).toEqual([1, 8, 7, 9]);
   });
 
-  it("keeps the player inside the walls", async () => {
-    const room = await load();
-    const turn = { x: Math.PI / 4 / MOUSE_SENSITIVITY, y: 0 };
+  it(
+    "keeps the player inside the walls",
+    async () => {
+      const room = await load();
+      const turn = { x: Math.PI / 4 / MOUSE_SENSITIVITY, y: 0 };
 
-    for (let heading = 0; heading < 8; heading++) {
-      room.player.update(still, turn, STEP);
-      for (let t = 0; t < 6; t += STEP) {
-        room.player.update(ahead, noLook, STEP);
+      for (let heading = 0; heading < 8; heading++) {
+        room.player.update(still, turn, STEP);
+        for (let t = 0; t < 6; t += STEP) {
+          room.player.update(ahead, noLook, STEP);
+        }
+        // Inner walls are at x = ±5 and z = ±4.
+        expect(Math.abs(room.player.position.x)).toBeLessThan(5);
+        expect(Math.abs(room.player.position.z)).toBeLessThan(4);
       }
-      // Inner walls are at x = ±5 and z = ±4.
-      expect(Math.abs(room.player.position.x)).toBeLessThan(5);
-      expect(Math.abs(room.player.position.z)).toBeLessThan(4);
-    }
-  });
+    },
+    LONG_SIMULATION,
+  );
 
   it("does not trap the player who jumps into the debris pile", async () => {
     const room = await load();
@@ -248,27 +254,31 @@ describe("room 1", () => {
     expect(farthest).toBeGreaterThan(0.5);
   });
 
-  it("never traps the player when jumping around the room", async () => {
-    const room = await load();
-    // Fixed seed, so the run is the same every time.
-    let seed = 7;
-    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    let stuckSegments = 0;
-    for (let segment = 0; segment < 120; segment++) {
-      const turn = { x: (random() * 2 * Math.PI) / MOUSE_SENSITIVITY, y: 0 };
-      room.player.update(still, turn, STEP);
-      const start = room.player.position.clone();
-      for (let t = 0; t < 0.8; t += STEP) {
-        room.player.update(ahead, noLook, STEP, random() < 0.1);
+  it(
+    "never traps the player when jumping around the room",
+    async () => {
+      const room = await load();
+      // Fixed seed, so the run is the same every time.
+      let seed = 7;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      let stuckSegments = 0;
+      for (let segment = 0; segment < 120; segment++) {
+        const turn = { x: (random() * 2 * Math.PI) / MOUSE_SENSITIVITY, y: 0 };
+        room.player.update(still, turn, STEP);
+        const start = room.player.position.clone();
+        for (let t = 0; t < 0.8; t += STEP) {
+          room.player.update(ahead, noLook, STEP, random() < 0.1);
+        }
+        const moved = Vector3.Distance(start, room.player.position);
+        // Walking into a wall is fine once, but not in every direction in a row.
+        stuckSegments = moved < 0.05 ? stuckSegments + 1 : 0;
+        expect(stuckSegments).toBeLessThan(4);
+        expect(Math.abs(room.player.position.x)).toBeLessThan(5);
+        expect(Math.abs(room.player.position.z)).toBeLessThan(4);
       }
-      const moved = Vector3.Distance(start, room.player.position);
-      // Walking into a wall is fine once, but not in every direction in a row.
-      stuckSegments = moved < 0.05 ? stuckSegments + 1 : 0;
-      expect(stuckSegments).toBeLessThan(4);
-      expect(Math.abs(room.player.position.x)).toBeLessThan(5);
-      expect(Math.abs(room.player.position.z)).toBeLessThan(4);
-    }
-  });
+    },
+    LONG_SIMULATION,
+  );
 
   it("lets noclip fly through the walls", async () => {
     const room = await load();
