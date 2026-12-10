@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@babylonjs/core':
-        specifier: ^9.37.1
-        version: 9.37.1
+        specifier: ^9.38.0
+        version: 9.38.0
       '@babylonjs/loaders':
-        specifier: ^9.37.1
-        version: 9.37.1(@babylonjs/core@9.37.1)(babylonjs-gltf2interface@9.37.1)
+        specifier: ^9.38.0
+        version: 9.38.0(@babylonjs/core@9.38.0)(babylonjs-gltf2interface@9.37.1)
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -57,11 +57,11 @@ importers:
 
 packages:
 
-  '@babylonjs/core@9.37.1':
-    resolution: {integrity: sha512-OABdYAU5FvCGmIHj6zpfK+LTLJc8zUpKOhI0QNkDYyXy2P5ROA2dnUxfZCeR/TL1oNVnS/H4w/uUSt9GHDFZWQ==}
+  '@babylonjs/core@9.38.0':
+    resolution: {integrity: sha512-P1ezKHwPmalJ/ywh3ePzIBr1t8e8pWypZ+dakrlsUmzmoU9jeXc/yzDfnxr0PQsy1MV9NBcrQh5RuLY3kaUtNg==}
 
-  '@babylonjs/loaders@9.37.1':
-    resolution: {integrity: sha512-PFF/cddwpXoBPDiKowb3i30tMVc1JuQR+CGGVEK4E4SwaxYhinGrBclsnBpO2iZF5K56V/1e885fSspGGLijrw==}
+  '@babylonjs/loaders@9.38.0':
+    resolution: {integrity: sha512-kYAnlnEasPpxqeTN8KntRw+DUNvvN+Snt+uhjggVir7i0qc4HGp0uM6rNlT3H2YShonipsRdY1Mz0ZQLryR9mw==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
       babylonjs-gltf2interface: ^9.0.0
@@ -1117,11 +1117,11 @@ packages:
 
 snapshots:
 
-  '@babylonjs/core@9.37.1': {}
+  '@babylonjs/core@9.38.0': {}
 
-  '@babylonjs/loaders@9.37.1(@babylonjs/core@9.37.1)(babylonjs-gltf2interface@9.37.1)':
+  '@babylonjs/loaders@9.38.0(@babylonjs/core@9.38.0)(babylonjs-gltf2interface@9.37.1)':
     dependencies:
-      '@babylonjs/core': 9.37.1
+      '@babylonjs/core': 9.38.0
       babylonjs-gltf2interface: 9.37.1
 
   '@cacheable/memory@2.2.0':
