@@ -12,7 +12,9 @@
       <h1>Únik zo základne</h1>
       <button id="start-button" type="button">Začať hru</button>
       <p class="controls">
-        Pohyb: W A S D alebo šípky · Rozhliadanie: myš · Pauza: Esc
+        Pohyb: W A S D alebo šípky · Rozhliadanie: myš · Akcia: ľavé tlačidlo
+        myši<br />
+        Výber predmetu: Tab · Displej Lab-Bota: H · Pauza: Esc
       </p>
       <p id="gpu-warning" class="warning" hidden>
         Hra beží bez grafickej karty, preto pôjde pomaly. V nastaveniach
@@ -25,8 +27,15 @@
     </section>
 
     <section id="hud" hidden>
-      <p class="objective">Cieľ: dostaň sa k núdzovému poklopu.</p>
-      <div class="crosshair"></div>
+      <p id="objective" class="objective"></p>
+      <div id="crosshair" class="crosshair"></div>
+      <div id="prompt" class="prompt" hidden>
+        <p id="prompt-name" class="prompt-name"></p>
+        <p id="prompt-action"></p>
+      </div>
+      <aside id="lab-bot" class="lab-bot" hidden></aside>
+      <ol id="inventory" class="inventory"></ol>
+      <div id="flash" class="flash"></div>
       <p id="mouse-hint" class="mouse-hint" hidden>
         Kliknutím do hry zapneš ovládanie myšou.
       </p>

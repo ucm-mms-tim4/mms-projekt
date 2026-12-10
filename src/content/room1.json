@@ -1,0 +1,110 @@
+{
+  "labBot": "Lab-Bot",
+  "taskTitle": "Úloha {n}/{count}: {title}",
+  "objective": "Cieľ: {goal} · {n}/{count}",
+  "intro": "Systémy obnovené. Som Lab-Bot a pomôžem ti dostať sa von. Núdzový poklop má dva stupne istenia: elektrostatickú západku a optickú poistku. Klikni na predmet, s ktorým chceš pracovať. Klávesom Tab vyberieš predmet v inventári, klávesom H otvoríš alebo zatvoríš môj displej.",
+  "exitObjective": "prejdi otvoreným poklopom",
+  "tasks": [
+    {
+      "objective": "zelektrizuj trením sklenenú aj plastovú tyč",
+      "title": "Zelektrizovanie telies",
+      "text": "Keď trieš telesá o seba, elektróny prechádzajú z jedného telesa na druhé. Sklo trené hodvábom odovzdá elektróny a nabije sa kladne (+). Plast trený vlnou elektróny prijme a nabije sa záporne (−). Tyče aj tkaniny nájdeš v dekontaminačnom boxe.",
+      "formula": "sklo trené hodvábom → sklo (+)\nplast trený vlnou → plast (−)"
+    },
+    {
+      "objective": "dostaň guľôčky A a B do senzorových jamiek",
+      "title": "Elektrický náboj",
+      "text": "Náboj je kladný (+) alebo záporný (−). Telesá so súhlasným nábojom sa odpudzujú, telesá s nesúhlasným nábojom sa priťahujú. Guľôčka A je nabitá kladne (+), guľôčka B záporne (−). Priblíž k nim nabitú tyč tak, aby ich odtlačila do jamiek.",
+      "formula": "+ a + sa odpudzujú\n− a − sa odpudzujú\n+ a − sa priťahujú"
+    },
+    {
+      "objective": "over náboj rámu poklopu a uzemni rám",
+      "title": "Elektroskop a elektrometer",
+      "text": "Kovový rám poklopu je od základne izolovaný a pri výbuchu sa nabil. Elektroskop ukáže, či je teleso nabité: jeho lístky sa rozostúpia. Elektrometer je elektroskop so stupnicou. Ručička ukáže, ako silno je teleso nabité. Nabitý kov bezpečne vybiješ uzemnením.",
+      "formula": ""
+    },
+    {
+      "objective": "oprav prívodný kábel núdzového reflektora",
+      "title": "Vodiče a izolanty",
+      "text": "Vodiče majú voľné elektróny a vedú elektrický prúd. Patria k nim kovy a grafit (uhlík). Izolanty voľné elektróny takmer nemajú a prúd nevedú. Sú to napríklad guma, plast, sklo, porcelán a suché drevo. Kábel potrebuje vodivé jadro a izolačný obal. Materiály nájdeš medzi zvyškami techniky.",
+      "formula": ""
+    },
+    {
+      "objective": "nasaď do reflektora funkčnú žiarovku",
+      "title": "Žiarovka",
+      "text": "Prúd prechádza tenkým vláknom žiarovky a rozžeraví ho tak, že svieti. Vlákno býva z volfrámu, ktorý sa topí až pri 3 422 °C. Banka je uzavretá a naplnená vzácnym plynom, napríklad argónom. Kyslík sa k vláknu nedostane, preto nezhorí. Náhradné žiarovky sú v archívnej skrinke s kódovým zámkom.",
+      "formula": ""
+    }
+  ],
+  "names": {
+    "glassRod": "sklenená tyč",
+    "plasticRod": "plastová tyč",
+    "silkCloth": "hodvábna utierka",
+    "woolLiner": "vlnená vložka zo skafandra",
+    "ballA": "guľôčka A (+)",
+    "ballB": "guľôčka B (−)",
+    "electroscope": "elektroskop",
+    "electrometer": "elektrometer",
+    "groundingCable": "uzemňovací kábel",
+    "hatch": "núdzový poklop",
+    "copperWire": "medený drôt",
+    "woodStick": "drevená palička",
+    "glassTube": "sklenená rúrka",
+    "rubberSleeve": "gumená bužírka",
+    "carbonRod": "uhlíková tyčinka",
+    "plasticTape": "plastová páska",
+    "cableRepair": "roztrhnutý prívodný kábel",
+    "wheel1": "kódové koliesko 1",
+    "wheel2": "kódové koliesko 2",
+    "wheel3": "kódové koliesko 3",
+    "wheel4": "kódové koliesko 4",
+    "patentArchive": "archív patentov",
+    "bulbA": "žiarovka A: medené vlákno",
+    "bulbB": "žiarovka B: volfrámové vlákno, prasknutá banka",
+    "bulbC": "žiarovka C: volfrámové vlákno, banka s argónom",
+    "reflector": "núdzový reflektor 12 V"
+  },
+  "prompts": {
+    "take": "vziať",
+    "rub": "zelektrizovať vybranú tyč trením",
+    "needRod": "vyber v inventári tyč (Tab)",
+    "alreadyCharged": "táto tyč je už nabitá",
+    "approach": "priblížiť vybranú tyč",
+    "inWell": "guľôčka je v jamke",
+    "look": "pozrieť sa",
+    "read": "odčítať hodnotu",
+    "touch": "dotknúť sa",
+    "ground": "pripojiť uzemňovací kábel",
+    "checkFirst": "najprv over náboj elektroskopom a elektrometrom",
+    "fitCore": "použiť ako jadro kábla",
+    "insulate": "obaliť spoj",
+    "needMaterial": "vyber v inventári materiál (Tab)",
+    "turn": "otočiť (kód {code})",
+    "readArchive": "prečítať",
+    "insertBulb": "zaskrutkovať žiarovku",
+    "needBulb": "vyber v inventári žiarovku (Tab)"
+  },
+  "messages": {
+    "glassCharged": "Sklenená tyč sa trením nabila kladne (+). Sklo odovzdalo elektróny tkanine, tkanina sa nabila opačne (−).",
+    "plasticCharged": "Plastová tyč sa trením nabila záporne (−). Plast prijal elektróny z tkaniny, tkanina sa nabila opačne (+).",
+    "ballRepelled": "Súhlasné náboje sa odpudzujú. Tyč odtlačila guľôčku do jamky.",
+    "ballAttracted": "Nesúhlasné náboje sa priťahujú. Guľôčka sa pohla k tyči, nie od nej. Použi tyč so súhlasným nábojom, aký má guľôčka.",
+    "latchOpen": "Obe guľôčky sú v jamkách. Elektrostatická západka povolila, prvý stupeň istenia je uvoľnený.",
+    "leavesSpread": "Lístky elektroskopu sa rozostúpili. Rám poklopu je nabitý.",
+    "needleUp": "Ručička elektrometra sa veľmi vychýlila. Rám je silno nabitý, zatiaľ sa ho nedotýkaj.",
+    "discharge": "Pri dotyku z rámu preskočila iskra. Rám sa vybil len čiastočne a stále je nabitý. Najprv ho uzemni, potom sa ho môžeš bezpečne dotknúť.",
+    "grounded": "Uzemňovací kábel odviedol náboj do zeme. Ručička elektrometra klesla na nulu a lístky elektroskopu klesli.",
+    "hatchFuse": "Poklop ešte drží optická poistka. Fotočlánok nad poklopom potrebuje silné svetlo.",
+    "coreOk": "Medený drôt dobre vedie prúd. Jadro kábla je spojené, teraz ho treba izolovať.",
+    "coreCarbon": "Uhlík síce vedie prúd, ale horšie ako meď. Tyčinka je navyše krehká a nedá sa ohnúť, preto sa na jadro kábla nehodí.",
+    "coreInsulator": "Tento materiál je izolant. Nemá voľné elektróny, preto ním prúd neprejde.",
+    "insulateOk": "Spoj je izolovaný a iskrenie prestalo. Prívod k reflektoru je opravený, ale žiarovka v reflektore je prasknutá.",
+    "insulateConductor": "Tento materiál je vodič. Spoj by neizoloval a hrozil by skrat.",
+    "insulateRigid": "Tento materiál je izolant, ale je tvrdý. Okolo spoja sa nedá ovinúť.",
+    "archive": "Archív patentov, oddiel Žiarovky. T. A. Edison, 1879: žiarovka s uhlíkovým vláknom vo vzduchoprázdnej banke, vhodná na bežné svietenie. Na skrinke je štítok: kód je rok Edisonovej žiarovky.",
+    "cabinetOpen": "Kód je správny a skrinka sa otvorila. Vyber žiarovku, ktorá v reflektore vydrží.",
+    "bulbCopper": "Vlákno žiarovky sa pri svietení zohreje asi na 2 500 °C. Meď sa topí už pri 1 085 °C, preto sa medené vlákno roztavilo a žiarovka zhasla.",
+    "bulbCracked": "Banka je prasknutá a dnu vnikol vzduch. Rozžeravený volfrám sa zlúčil s kyslíkom zo vzduchu a hneď zhorel.",
+    "bulbOk": "Žiarovka svieti. Svetlo reflektora dopadlo na fotočlánok a optická poistka povolila. Poklop sa otvára."
+  }
+}

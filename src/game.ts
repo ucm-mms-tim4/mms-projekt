@@ -1,4 +1,5 @@
 import type { Engine } from "@babylonjs/core/Engines/engine";
+import { Hud } from "./hud";
 import { Input } from "./input";
 import { loadRoom1, type Room1 } from "./levels/room1";
 import { isSoftwareRenderer } from "./renderer";
@@ -20,6 +21,7 @@ export class Game {
   private state: State = "menu";
   private room: Room1 | null = null;
   private readonly input: Input;
+  private readonly hud = new Hud();
 
   // One overlay per state, only the current one is visible.
   private readonly screens: Record<State, HTMLElement> = {
@@ -71,8 +73,15 @@ export class Game {
       }
     });
     window.addEventListener("keydown", (event) => {
-      if (event.code === "Escape" && this.state === "playing") {
+      if (this.state !== "playing") {
+        return;
+      }
+      if (event.code === "Escape") {
         this.pause();
+      }
+      // Tab picks the next inventory item, it must not move the browser focus.
+      if (event.code === "Tab") {
+        event.preventDefault();
       }
     });
     window.addEventListener("blur", () => {
@@ -106,6 +115,10 @@ export class Game {
     }
     const dt = Math.min(this.engine.getDeltaTime() / 1000, MAX_FRAME_TIME);
     this.room.player.update(this.input.moveAxes(), this.input.takeLook(), dt);
+    if (this.input.takeTap("KeyH")) {
+      this.hud.togglePanel();
+    }
+    this.room.update(dt, this.input.takeClick(), this.input.takeTap("Tab"));
     // Flying over the hatch in noclip (dev tools) should not end the room.
     if (!this.room.player.noclip && this.room.reachedExit()) {
       this.finish();
@@ -124,7 +137,7 @@ export class Game {
     this.disposeRoom();
     this.setState("loading");
     try {
-      this.room = await loadRoom1(this.engine);
+      this.room = await loadRoom1(this.engine, this.hud);
     } catch (error) {
       console.error(error);
       this.input.unlockPointer();
@@ -142,6 +155,8 @@ export class Game {
   }
 
   private resume() {
+    // Keys pressed in the pause menu (Tab to reach a button) must not act in the game.
+    this.input.clear();
     this.input.lockPointer();
     this.setState("playing");
   }

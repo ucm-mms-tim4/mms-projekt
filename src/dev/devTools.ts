@@ -85,8 +85,12 @@ export class DevTools {
       case "KeyP":
         this.copyPosition(room);
         break;
-      case "KeyH":
+      // Not H: the game uses H for the Lab-Bot panel.
+      case "KeyO":
         room?.player.teleport(room.spawn.position, room.spawn.yaw);
+        break;
+      case "KeyJ":
+        room?.solveTask();
         break;
       case "KeyX":
         // The exit does not trigger in noclip.
@@ -178,8 +182,9 @@ export class DevTools {
       `[B] bounding boxes   ${onOff(this.boundingBoxes)}`,
       `[R] render scale     ${percent(this.renderScale)}`,
       "[P] copy position",
-      "[H] teleport to spawn",
-      "[X] teleport to exit (finishes the room)",
+      "[O] teleport to spawn",
+      "[J] solve the active task",
+      "[X] teleport to exit (finishes the room once the hatch is open)",
       performance.now() < this.messageUntil ? `\n${this.message}` : "",
     ].join("\n");
   }

@@ -1,12 +1,16 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { RoomHud } from "../hud";
 import { MOUSE_SENSITIVITY } from "../player";
-import { loadRoom1 } from "./room1";
+import { TASK_COUNT } from "./room1Logic";
+import { loadRoom1, TARGETS, type Room1 } from "./room1";
 
-const model = readFileSync("src/assets/models/room1-cryochamber-optimized.glb");
+const room = readFileSync("src/assets/models/room1-cryochamber-optimized.glb");
+const labBot = readFileSync("src/assets/models/lab-bot-idle-optimized.glb");
 const STEP = 1 / 60;
 const noLook = { x: 0, y: 0 };
 const still = { forward: 0, right: 0, up: 0, fast: false };
@@ -22,21 +26,78 @@ afterEach(() => {
   engine.dispose();
 });
 
-async function load() {
+// Remembers what the room last showed.
+function stubHud() {
+  const shown = { prompt: null as string | null, inventory: [] as string[] };
+  const hud: RoomHud = {
+    setObjective: () => undefined,
+    setPrompt: (name) => (shown.prompt = name),
+    setInventory: (names) => (shown.inventory = names),
+    showMessages: () => undefined,
+    flash: () => undefined,
+  };
+  return { hud, shown };
+}
+
+async function load(hud = stubHud().hud) {
   engine = new NullEngine();
-  return loadRoom1(engine, new Uint8Array(model));
+  return loadRoom1(engine, hud, {
+    room: new Uint8Array(room),
+    labBot: new Uint8Array(labBot),
+  });
+}
+
+function walk(room: Room1, seconds: number) {
+  for (let t = 0; t < seconds && !room.reachedExit(); t += STEP) {
+    room.player.update(ahead, noLook, STEP);
+  }
 }
 
 describe("room 1", () => {
-  it("lets the player walk from the start to the hatch", async () => {
+  it("has every node the game clicks on", async () => {
     const room = await load();
-    expect(room.reachedExit()).toBe(false);
-
-    for (let t = 0; t < 10 && !room.reachedExit(); t += STEP) {
-      room.player.update(ahead, noLook, STEP);
+    for (const name of Object.keys(TARGETS)) {
+      const node =
+        room.scene.getTransformNodeByName(name) ??
+        room.scene.getMeshByName(name);
+      expect(node, name).not.toBeNull();
     }
+  });
 
+  it("keeps the hatch closed until the tasks are done", async () => {
+    const room = await load();
+    walk(room, 10);
+    expect(room.reachedExit()).toBe(false);
+    // The closed hatch door stops the player before the frame.
+    expect(room.player.position.x).toBeGreaterThan(-5);
+  });
+
+  it("lets the player through the hatch once all tasks are solved", async () => {
+    const room = await load();
+    for (let task = 0; task < TASK_COUNT; task++) {
+      room.solveTask();
+    }
+    // The hatch starts to swing after a short wait, so it takes two updates.
+    // Rendering then refreshes the world matrices that collisions use.
+    room.update(10, false, false);
+    room.update(10, false, false);
+    room.scene.render();
+
+    walk(room, 10);
     expect(room.reachedExit()).toBe(true);
+  });
+
+  it("lets the player take the glass rod through the box glass", async () => {
+    const { hud, shown } = stubHud();
+    const room = await load(hud);
+    // In front of the decontamination box, eyes level with the rod tops.
+    room.player.teleport(new Vector3(1.23, 0, -2.5), Math.PI);
+    room.scene.render();
+
+    room.update(0, false, false);
+    expect(shown.prompt).toBe("sklenená tyč");
+    room.update(0, true, false);
+    expect(shown.inventory).toEqual(["sklenená tyč"]);
   });
 
   it("keeps the player inside the walls", async () => {
